@@ -298,19 +298,8 @@
   <p>Chargement en cours…</p>
 </div>
 
-<!-- AUTH WALL -->
-<div id="auth-wall">
-  <div class="logo">TF<span>DEV</span></div>
-  <p class="subtitle">FiveM Marketplace — Scripts · Mappings · Tenues</p>
-  <button class="discord-btn" onclick="loginWithDiscord()">
-    <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057c.002.022.015.043.032.055a19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03z"/></svg>
-    Se connecter avec Discord
-  </button>
-  <p class="info">Vous devez être membre du serveur Discord TFDEV pour accéder à la marketplace. La connexion vérifie automatiquement votre accès.</p>
-</div>
-
 <!-- NAVBAR -->
-<nav id="main-nav" style="display:none">
+<nav id="main-nav">
   <div class="nav-logo">TF<span>DEV</span></div>
   <div class="nav-links">
     <a href="#products">Boutique</a>
@@ -318,15 +307,14 @@
     <a href="https://discord.gg/" target="_blank">Discord</a>
   </div>
   <div class="nav-user">
-    <button class="btn-publish" id="admin-publish-btn" onclick="openPublish()">+ Publier</button>
-    <img class="nav-avatar" id="nav-avatar" src="" alt="">
-    <span class="nav-username" id="nav-username"></span>
-    <button class="btn-logout" onclick="logout()">Déconnexion</button>
+    <button class="btn-publish" id="admin-publish-btn" onclick="openPublish()" style="display:none">+ Publier</button>
+    <button class="btn-logout" id="admin-login-btn" onclick="openAdminLogin()">🔑 Admin</button>
+    <button class="btn-logout" id="admin-logout-btn" onclick="adminLogout()" style="display:none">Déconnexion admin</button>
   </div>
 </nav>
 
 <!-- HERO -->
-<div id="main-content" style="display:none">
+<div id="main-content">
 <section id="hero" style="padding:0; max-width:none; margin:0;">
   <canvas id="hex-canvas"></canvas>
   <div class="hero-inner">
@@ -478,11 +466,28 @@
   </div>
 </div>
 
+<!-- ADMIN LOGIN MODAL -->
+<div class="modal-overlay" id="admin-login-modal">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-body">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem">
+        <h2 style="font-family:'Rajdhani',sans-serif;font-size:1.8rem;font-weight:700">Accès Admin</h2>
+        <button class="modal-close" style="position:static;width:32px;height:32px;background:var(--card2);border:1px solid var(--border);color:var(--muted);border-radius:50%;font-size:1rem;cursor:pointer" onclick="closeModal('admin-login-modal')">✕</button>
+      </div>
+      <div class="form-group">
+        <label>Mot de passe admin</label>
+        <input type="password" class="form-control" id="admin-password" placeholder="••••••••" onkeydown="if(event.key==='Enter')checkAdminPassword()">
+      </div>
+      <button class="btn-primary" style="width:100%;padding:.9rem;font-size:1rem;margin-top:.5rem" onclick="checkAdminPassword()">Se connecter</button>
+    </div>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div id="toast"></div>
 
 <!-- FOOTER -->
-<footer id="main-footer" style="display:none">
+<footer id="main-footer">
   <div class="footer-logo">TFDEV</div>
   <p>Scripts · Mappings · Tenues FiveM<br>
   Paiement sécurisé via <a href="https://paypal.me/EnzoGuillaume504" target="_blank">PayPal</a> — Livraison instantanée<br>
@@ -493,23 +498,51 @@
 // ═══════════════════════════════════════════════════════
 // CONFIG
 // ═══════════════════════════════════════════════════════
-const DISCORD_SERVER_ID = '1447928691270357056';
-const ADMIN_ROLE_ID     = '1466802658831634636';
-const MEMBER_ROLE_ID    = '1466803218158981201';
-const PAYPAL_ME         = 'https://paypal.me/EnzoGuillaume504';
-
-// Discord OAuth2 — à renseigner avec tes vraies clés (voir instructions)
-const DISCORD_CLIENT_ID     = '1510195528061816942';
-const DISCORD_REDIRECT_URI  = encodeURIComponent(window.location.origin + window.location.pathname);
+const PAYPAL_ME    = 'https://paypal.me/EnzoGuillaume504';
+const ADMIN_PASS   = 'tfdev2025'; // ← change ce mot de passe
 
 // ═══════════════════════════════════════════════════════
 // STATE
 // ═══════════════════════════════════════════════════════
-let currentUser = null;
-let isAdmin = false;
+let isAdmin = sessionStorage.getItem('tfdev_admin') === 'true';
 let products = JSON.parse(localStorage.getItem('tfdev_products') || '[]');
 let currentProduct = null;
 let transactions = JSON.parse(localStorage.getItem('tfdev_transactions') || '{}');
+
+// ═══════════════════════════════════════════════════════
+// ADMIN LOGIN
+// ═══════════════════════════════════════════════════════
+function openAdminLogin() {
+  if (isAdmin) { openPublish(); return; }
+  openModal('admin-login-modal');
+}
+
+function checkAdminPassword() {
+  const pw = document.getElementById('admin-password').value;
+  if (pw === ADMIN_PASS) {
+    isAdmin = true;
+    sessionStorage.setItem('tfdev_admin', 'true');
+    closeModal('admin-login-modal');
+    document.getElementById('admin-publish-btn').style.display = 'inline-block';
+    document.getElementById('admin-login-btn').style.display = 'none';
+    document.getElementById('admin-logout-btn').style.display = 'inline-block';
+    renderProducts();
+    showToast('✅ Connecté en tant qu\'admin !', 'success');
+  } else {
+    showToast('❌ Mot de passe incorrect.', 'error');
+  }
+  document.getElementById('admin-password').value = '';
+}
+
+function adminLogout() {
+  isAdmin = false;
+  sessionStorage.removeItem('tfdev_admin');
+  document.getElementById('admin-publish-btn').style.display = 'none';
+  document.getElementById('admin-login-btn').style.display = 'inline-block';
+  document.getElementById('admin-logout-btn').style.display = 'none';
+  renderProducts();
+  showToast('Déconnecté.', '');
+}
 
 // ═══════════════════════════════════════════════════════
 // HEX CANVAS ANIMATION
@@ -563,108 +596,6 @@ function initHexCanvas() {
   draw();
 }
 
-// ═══════════════════════════════════════════════════════
-// DISCORD OAUTH
-// ═══════════════════════════════════════════════════════
-function loginWithDiscord() {
-  const scope = 'identify guilds.members.read';
-  const state = Math.random().toString(36).slice(2);
-  sessionStorage.setItem('discord_state', state);
-  const url = `https://discord.com/api/oauth2/authorize?client_id=${DISCORD_CLIENT_ID}&redirect_uri=${DISCORD_REDIRECT_URI}&response_type=token&scope=${encodeURIComponent(scope)}&state=${state}`;
-  window.location.href = url;
-}
-
-async function handleDiscordCallback() {
-  const hash = window.location.hash.slice(1);
-  if (!hash) return false;
-  const params = new URLSearchParams(hash);
-  const token = params.get('access_token');
-  const returnedState = params.get('state');
-  if (!token) return false;
-
-  // Clear hash from URL
-  history.replaceState(null, '', window.location.pathname);
-
-  showLoader('Vérification Discord…');
-  try {
-    // Get user info
-    const userRes = await fetch('https://discord.com/api/users/@me', {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-    const user = await userRes.json();
-    if (!user.id) throw new Error('Impossible de récupérer le profil Discord.');
-
-    // Get guild member info (vérification du serveur + rôles)
-    const memberRes = await fetch(`https://discord.com/api/users/@me/guilds/${DISCORD_SERVER_ID}/member`, {
-      headers: { Authorization: `Bearer ${token}` }
-    });
-
-    if (memberRes.status === 404 || memberRes.status === 403) {
-      hideLoader();
-      document.getElementById('loader').style.display = 'none';
-      showAuthWall();
-      showToast('❌ Vous devez rejoindre le serveur Discord TFDEV pour accéder au site.', 'error');
-      return false;
-    }
-
-    const member = await memberRes.json();
-    const roles = member.roles || [];
-
-    // Vérifier rôle membre OU admin
-    if (!roles.includes(MEMBER_ROLE_ID) && !roles.includes(ADMIN_ROLE_ID)) {
-      hideLoader();
-      document.getElementById('loader').style.display = 'none';
-      showAuthWall();
-      showToast('❌ Vous n\'avez pas le rôle nécessaire pour accéder au site.', 'error');
-      return false;
-    }
-
-    currentUser = {
-      id: user.id,
-      username: user.username,
-      discriminator: user.discriminator,
-      avatar: user.avatar ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png` : `https://cdn.discordapp.com/embed/avatars/0.png`,
-      token
-    };
-    isAdmin = roles.includes(ADMIN_ROLE_ID);
-    sessionStorage.setItem('tfdev_user', JSON.stringify(currentUser));
-    sessionStorage.setItem('tfdev_admin', isAdmin);
-    return true;
-  } catch(e) {
-    hideLoader();
-    showAuthWall();
-    showToast('❌ Erreur de connexion Discord. Réessayez.', 'error');
-    return false;
-  }
-}
-
-async function restoreSession() {
-  const saved = sessionStorage.getItem('tfdev_user');
-  if (!saved) return false;
-  try {
-    currentUser = JSON.parse(saved);
-    isAdmin = sessionStorage.getItem('tfdev_admin') === 'true';
-    // Reverify member still in guild
-    const memberRes = await fetch(`https://discord.com/api/users/@me/guilds/${DISCORD_SERVER_ID}/member`, {
-      headers: { Authorization: `Bearer ${currentUser.token}` }
-    });
-    if (!memberRes.ok) { logout(); return false; }
-    const member = await memberRes.json();
-    isAdmin = (member.roles || []).includes(ADMIN_ROLE_ID);
-    sessionStorage.setItem('tfdev_admin', isAdmin);
-    return true;
-  } catch { logout(); return false; }
-}
-
-function logout() {
-  sessionStorage.clear();
-  currentUser = null;
-  isAdmin = false;
-  document.getElementById('main-nav').style.display = 'none';
-  document.getElementById('main-content').style.display = 'none';
-  document.getElementById('main-footer').style.display = 'none';
-  showAuthWall();
-}
 
 // ═══════════════════════════════════════════════════════
 // UI HELPERS
@@ -677,28 +608,6 @@ function showLoader(msg) {
 function hideLoader() {
   const l = document.getElementById('loader');
   l.style.opacity = '0'; setTimeout(()=>l.style.display='none', 500);
-}
-function showAuthWall() {
-  document.getElementById('auth-wall').classList.add('visible');
-}
-function hideAuthWall() {
-  document.getElementById('auth-wall').classList.remove('visible');
-}
-function showMainUI() {
-  hideAuthWall();
-  const nav = document.getElementById('main-nav');
-  nav.style.display = 'flex';
-  document.getElementById('main-content').style.display = 'block';
-  document.getElementById('main-footer').style.display = 'block';
-
-  // Set user in nav
-  document.getElementById('nav-avatar').src = currentUser.avatar;
-  document.getElementById('nav-username').textContent = currentUser.username;
-  if (isAdmin) document.getElementById('admin-publish-btn').style.display = 'inline-block';
-
-  renderProducts();
-  animateStats();
-  setTimeout(initHexCanvas, 100);
 }
 function showToast(msg, type='') {
   const t = document.getElementById('toast');
@@ -979,19 +888,18 @@ function fileSelected(inputId, previewId, dropId) {
 // ═══════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════
-async function init() {
+function init() {
   showLoader();
-  // Try OAuth callback first
-  if (window.location.hash.includes('access_token')) {
-    const ok = await handleDiscordCallback();
-    if (ok) { hideLoader(); showMainUI(); return; }
-    hideLoader(); return;
+  renderProducts();
+  animateStats();
+  // Restore admin session
+  if (isAdmin) {
+    document.getElementById('admin-publish-btn').style.display = 'inline-block';
+    document.getElementById('admin-login-btn').style.display = 'none';
+    document.getElementById('admin-logout-btn').style.display = 'inline-block';
   }
-  // Try restore session
-  const restored = await restoreSession();
   hideLoader();
-  if (restored) { showMainUI(); }
-  else { showAuthWall(); }
+  setTimeout(initHexCanvas, 100);
 }
 
 // Close modal on overlay click
