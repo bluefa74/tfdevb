@@ -439,14 +439,29 @@
         <textarea class="form-control" id="pub-desc" placeholder="Décrivez votre produit : fonctionnalités, compatibilité, framework..."></textarea>
       </div>
       <div class="form-group">
-        <label>Image du produit</label>
-        <div class="file-drop" id="img-drop" ondragover="dragOver(event,'img-drop')" ondragleave="dragLeave('img-drop')" ondrop="dropFile(event,'img-drop','pub-img')">
-          <input type="file" id="pub-img" accept="image/*" onchange="fileSelected('pub-img','img-preview','img-drop')">
-          <div class="icon">🖼️</div>
-          <p style="font-size:.9rem">Glissez une image ici ou cliquez pour sélectionner</p>
-          <p style="font-size:.75rem;margin-top:.25rem">PNG, JPG, WEBP — max 5 Mo</p>
-          <div class="file-preview" id="img-preview"></div>
+        <label>Média du produit</label>
+        <div style="display:flex;gap:.75rem;margin-bottom:.75rem;">
+          <button type="button" id="media-tab-img" class="filter-btn active" onclick="switchMediaTab('img')" style="flex:1">🖼️ Image</button>
+          <button type="button" id="media-tab-yt" class="filter-btn" onclick="switchMediaTab('yt')" style="flex:1">▶️ Vidéo YouTube</button>
         </div>
+        <div id="media-panel-img">
+          <div class="file-drop" id="img-drop" ondragover="dragOver(event,'img-drop')" ondragleave="dragLeave('img-drop')" ondrop="dropFile(event,'img-drop','pub-img')">
+            <input type="file" id="pub-img" accept="image/*" onchange="fileSelected('pub-img','img-preview','img-drop')">
+            <div class="icon">🖼️</div>
+            <p style="font-size:.9rem">Glissez une image ici ou cliquez pour sélectionner</p>
+            <p style="font-size:.75rem;margin-top:.25rem">PNG, JPG, WEBP — max 5 Mo</p>
+            <div class="file-preview" id="img-preview"></div>
+          </div>
+        </div>
+        <div id="media-panel-yt" style="display:none">
+          <input type="text" class="form-control" id="pub-youtube" placeholder="https://www.youtube.com/watch?v=XXXXXXXXX">
+          <p style="font-size:.75rem;color:var(--muted);margin-top:.5rem">La vidéo s'affichera dans la fiche produit à la place de l'image.</p>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Lien de paiement PayPal</label>
+        <input type="text" class="form-control" id="pub-paypal" placeholder="https://www.paypal.com/ncp/payment/XXXXXXXX">
+        <p style="font-size:.75rem;color:var(--muted);margin-top:.4rem">Crée un lien PayPal sur paypal.com/mep/dashboard → colle-le ici.</p>
       </div>
       <div class="form-group">
         <label>Fichier de téléchargement (.rar)</label>
@@ -480,6 +495,7 @@
 // ═══════════════════════════════════════════════════════
 const DISCORD_SERVER_ID = '1447928691270357056';
 const ADMIN_ROLE_ID     = '1466802658831634636';
+const MEMBER_ROLE_ID    = '1466803218158981201';
 const PAYPAL_ME         = 'https://paypal.me/EnzoGuillaume504';
 
 // Discord OAuth2 — à renseigner avec tes vraies clés (voir instructions)
@@ -594,6 +610,15 @@ async function handleDiscordCallback() {
     const member = await memberRes.json();
     const roles = member.roles || [];
 
+    // Vérifier rôle membre OU admin
+    if (!roles.includes(MEMBER_ROLE_ID) && !roles.includes(ADMIN_ROLE_ID)) {
+      hideLoader();
+      document.getElementById('loader').style.display = 'none';
+      showAuthWall();
+      showToast('❌ Vous n\'avez pas le rôle nécessaire pour accéder au site.', 'error');
+      return false;
+    }
+
     currentUser = {
       id: user.id,
       username: user.username,
@@ -707,8 +732,9 @@ function renderProducts(filter='all') {
   grid.innerHTML = list.map(p => `
     <div class="product-card" onclick="openProduct('${p.id}')">
       <div class="card-img">
-        ${p.imgData ? `<img src="${p.imgData}" alt="${p.title}">` : '<span>Aucune image</span>'}
+        ${p.youtubeUrl ? `<div style="position:relative;width:100%;height:100%;background:#000;display:flex;align-items:center;justify-content:center"><span style="font-size:2.5rem">▶️</span><span style="position:absolute;bottom:.5rem;left:.75rem;font-size:.7rem;color:#aaa">Vidéo YouTube</span></div>` : p.imgData ? `<img src="${p.imgData}" alt="${p.title}">` : '<span>Aucune image</span>'}
         <span class="card-badge">${catLabel(p.cat)}</span>
+        ${isAdmin ? `<button onclick="event.stopPropagation();deleteProduct('${p.id}')" style="position:absolute;top:.75rem;right:.75rem;background:rgba(255,77,109,0.85);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:.9rem;display:flex;align-items:center;justify-content:center">✕</button>` : ''}
       </div>
       <div class="card-body">
         <div class="card-cat">${catLabel(p.cat)}</div>
@@ -737,10 +763,33 @@ function filterProducts(cat, btn) {
 function openProduct(id) {
   currentProduct = products.find(p=>p.id===id);
   if (!currentProduct) return;
+  const imgWrap = document.getElementById('modal-img-wrap');
   const img = document.getElementById('modal-img');
   const ph = document.getElementById('modal-img-placeholder');
-  if (currentProduct.imgData) { img.src=currentProduct.imgData; img.style.display='block'; ph.style.display='none'; }
-  else { img.style.display='none'; ph.style.display='block'; }
+
+  // Media: YouTube or image
+  if (currentProduct.youtubeUrl) {
+    const ytId = extractYoutubeId(currentProduct.youtubeUrl);
+    img.style.display = 'none';
+    ph.style.display = 'none';
+    let iframe = document.getElementById('modal-yt-iframe');
+    if (!iframe) {
+      iframe = document.createElement('iframe');
+      iframe.id = 'modal-yt-iframe';
+      iframe.style = 'width:100%;height:260px;border:none;border-radius:16px 16px 0 0;';
+      iframe.allow = 'autoplay; encrypted-media';
+      iframe.allowFullscreen = true;
+      imgWrap.appendChild(iframe);
+    }
+    iframe.src = `https://www.youtube.com/embed/${ytId}`;
+    iframe.style.display = 'block';
+  } else {
+    let iframe = document.getElementById('modal-yt-iframe');
+    if (iframe) { iframe.style.display='none'; iframe.src=''; }
+    if (currentProduct.imgData) { img.src=currentProduct.imgData; img.style.display='block'; ph.style.display='none'; }
+    else { img.style.display='none'; ph.style.display='block'; }
+  }
+
   document.getElementById('modal-cat').textContent = catLabel(currentProduct.cat);
   document.getElementById('modal-title').textContent = currentProduct.title;
   document.getElementById('modal-desc').textContent = currentProduct.desc;
@@ -758,6 +807,11 @@ function openProduct(id) {
   openModal('product-modal');
 }
 
+function extractYoutubeId(url) {
+  const m = url.match(/(?:v=|youtu\.be\/|embed\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
+
 function freeDownload() {
   if (!currentProduct?.rarData) { showToast('⚠ Fichier indisponible pour l\'instant.', 'error'); return; }
   const a = document.createElement('a');
@@ -769,10 +823,13 @@ function freeDownload() {
 
 function buyProduct() {
   if (!currentProduct) return;
-  const amount = parseFloat(currentProduct.price).toFixed(2);
-  const note = encodeURIComponent(`TFDEV - ${currentProduct.title}`);
-  const url = `${PAYPAL_ME}/${amount}EUR?note=${note}`;
-  window.open(url, '_blank');
+  if (currentProduct.paypalUrl) {
+    window.open(currentProduct.paypalUrl, '_blank');
+  } else {
+    const amount = parseFloat(currentProduct.price).toFixed(2);
+    const note = encodeURIComponent(`TFDEV - ${currentProduct.title}`);
+    window.open(`${PAYPAL_ME}/${amount}EUR?note=${note}`, '_blank');
+  }
   closeModal('product-modal');
   setTimeout(()=>{
     document.getElementById('verify-section').scrollIntoView({behavior:'smooth'});
@@ -832,11 +889,13 @@ async function publishProduct() {
   const desc = document.getElementById('pub-desc').value.trim();
   const imgFile = document.getElementById('pub-img').files[0];
   const rarFile = document.getElementById('pub-rar').files[0];
+  const youtubeUrl = document.getElementById('pub-youtube').value.trim();
+  const paypalUrl = document.getElementById('pub-paypal').value.trim();
 
   if (!title) { showToast('⚠ Titre requis.', 'error'); return; }
   if (!desc)  { showToast('⚠ Description requise.', 'error'); return; }
 
-  const product = { id: Date.now().toString(36) + Math.random().toString(36).slice(2,5), title, cat, price, desc, imgData:null, rarData:null, createdAt: Date.now() };
+  const product = { id: Date.now().toString(36) + Math.random().toString(36).slice(2,5), title, cat, price, desc, imgData:null, rarData:null, youtubeUrl: youtubeUrl||null, paypalUrl: paypalUrl||null, createdAt: Date.now() };
 
   if (imgFile) product.imgData = await fileToBase64(imgFile);
   if (rarFile) product.rarData = await fileToBase64(rarFile);
@@ -850,6 +909,22 @@ async function publishProduct() {
   animateStats();
 }
 
+function deleteProduct(id) {
+  if (!isAdmin) return;
+  if (!confirm('Supprimer ce produit ?')) return;
+  products = products.filter(p => p.id !== id);
+  saveProducts();
+  renderProducts();
+  showToast('🗑 Produit supprimé.', '');
+}
+
+function switchMediaTab(tab) {
+  document.getElementById('media-panel-img').style.display = tab === 'img' ? 'block' : 'none';
+  document.getElementById('media-panel-yt').style.display = tab === 'yt' ? 'block' : 'none';
+  document.getElementById('media-tab-img').classList.toggle('active', tab === 'img');
+  document.getElementById('media-tab-yt').classList.toggle('active', tab === 'yt');
+}
+
 // ADMIN: valider une transaction manuellement
 // Accessible via console : adminValidateTx('TXID', 'product_id')
 window.adminValidateTx = function(txId, productId) {
@@ -861,12 +936,13 @@ window.adminListProducts = function() { console.table(products.map(p=>({id:p.id,
 window.adminDeleteProduct = function(id) { products=products.filter(p=>p.id!==id); saveProducts(); renderProducts(); console.log('✅ Produit supprimé.'); };
 
 function resetPublishForm() {
-  ['pub-title','pub-desc','pub-price'].forEach(id=>document.getElementById(id).value='');
+  ['pub-title','pub-desc','pub-price','pub-youtube','pub-paypal'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('pub-cat').value='script';
   document.getElementById('pub-img').value='';
   document.getElementById('pub-rar').value='';
   document.getElementById('img-preview').textContent='';
   document.getElementById('rar-preview').textContent='';
+  switchMediaTab('img');
 }
 
 function fileToBase64(file) {
